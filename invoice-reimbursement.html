@@ -570,9 +570,10 @@
   }
 
   // 识别一个文件并返回其中每一张发票的结果：单票 → 1 条；多票 PDF → 多条
-  async function recognizeFile(f) {
-    var buf = await f.file.arrayBuffer(), result = [];
-    if (isPdf(f)) {
+  // 入参是原生 File 对象（不是 state.files 里的记录）
+  async function recognizeFile(file) {
+    var buf = await file.arrayBuffer(), result = [];
+    if (isPdf(file)) {
       var pdf = await openPdf(buf), pages = [];
       for (var i = 1; i <= pdf.numPages; i++) {
         var page = await pdf.getPage(i);
@@ -591,25 +592,25 @@
         // 逐页判断：有文本层的页直接解析，扫描页才做 OCR，避免整份多票 PDF 被误拼成一张
         if (!isMeaningfulText(raw)) {
           source = 'OCR';
-          setProgress('OCR 识别 ' + f.file.name + ' 第 ' + pg.no + '/' + pages.length + ' 页');
-          raw = await ocrCanvas(await renderPageToCanvas(pg.page, 2), { name: f.file.name + ' 第' + pg.no + '页' });
+          setProgress('OCR 识别 ' + file.name + ' 第 ' + pg.no + '/' + pages.length + ' 页');
+          raw = await ocrCanvas(await renderPageToCanvas(pg.page, 2), { name: file.name + ' 第' + pg.no + '页' });
         }
         var segs = splitInvoiceTexts(raw), showPage = multi || segs.length > 1;
         segs.forEach(function (seg, k) {
           result.push({
             raw: seg, source: source, thumb: pg.thumb,
             page: pg.no, seg: k,
-            displayName: f.file.name + (showPage ? '（第' + pg.no + '页' + (segs.length > 1 ? '-' + (k + 1) : '') + '）' : '')
+            displayName: file.name + (showPage ? '（第' + pg.no + '页' + (segs.length > 1 ? '-' + (k + 1) : '') + '）' : '')
           });
         });
       }
       return result;
     }
-    var c = await fileToCanvas(f.file);
+    var c = await fileToCanvas(file);
     result.push({
-      raw: await ocrCanvas(c, { name: f.file.name }), source: 'OCR',
+      raw: await ocrCanvas(c, { name: file.name }), source: 'OCR',
       thumb: c.toDataURL('image/jpeg', 0.55),
-      page: 1, seg: 0, displayName: f.file.name
+      page: 1, seg: 0, displayName: file.name
     });
     return result;
   }
