@@ -173,7 +173,7 @@
 
   <section class="panel">
     <h2>1. 上传发票</h2>
-    <p class="hint">支持 PDF 电子发票 / 数电票、JPG / PNG 图片。PDF 优先读取文本层，扫不到文字时自动用本地 OCR 识别，文件不上传服务器。</p>
+    <p class="hint">支持 PDF 电子发票 / 数电票、JPG / PNG 图片。<b>同一个 PDF 中的多张发票会自动按页拆开，逐张识别</b>；优先读取文本层，扫不到文字时自动用本地 OCR 识别，文件不上传服务器。</p>
     <div class="drop" id="drop">
       <div class="big">点击选择，或把发票文件拖到这里</div>
       <div class="sub">可多选；也支持直接 Ctrl+V 粘贴截图</div>
@@ -460,22 +460,43 @@
     return s.length > 40 && /发票|价税|开票|项目名称|货物|销售方|购买方|合计|税/.test(s);
   }
 
-  async function pdfPages(buf, onPage) {
+  // 同一页里若并排/上下放了多张发票：按不同的发票号码切成多段，每段单独解析
+  function splitInvoiceTexts(raw) {
+    var text = String(raw || '');
+    var re = /发\s*票\s*号\s*码\s*[:：]?\s*\d[\d\s]{7,29}/g, m;
+    var marks = [], seen = {};
+    while ((m = re.exec(text))) {
+      var no = m[0].replace(/\D/g, '');
+      if (!no || seen[no]) continue;
+      seen[no] = 1;
+      marks.push({ start: m.index, no: no });
+    }
+    if (marks.length < 2) return [text];
+    var segs = [];
+    for (var i = 0; i < marks.length; i++) {
+      var end = (i + 1 < marks.length) ? marks[i + 1].start : text.length;
+      var seg = text.slice(marks[i].start, end).trim();
+      if (seg) segs.push(seg);
+    }
+    return segs.length ? segs : [text];
+  }
+
+  // pdf.js 会把传入的 buffer detach，调用方可能复用同一份，这里传副本；
+  // 铁路电子客票等 PDF 的中文使用 CID 字体，必须提供本地 CMap/标准字体，否则文本层只能读到符号
+  function openPdf(buf) {
     if (!window.pdfjsLib) throw new Error('PDF 组件未加载，请刷新页面');
     pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
-    // pdf.js 会把传入的 buffer detach，调用方可能复用同一份，这里传副本；
-    // 铁路电子客票等 PDF 的中文使用 CID 字体，必须提供本地 CMap/标准字体，否则文本层只能读到符号
-    var pdf = await pdfjsLib.getDocument({
+    return pdfjsLib.getDocument({
       data: new Uint8Array(buf.slice(0)),
       cMapUrl: '/vendor/cmaps/',
       cMapPacked: true,
       standardFontDataUrl: '/vendor/standard_fonts/'
     }).promise;
-    var out = [];
-    for (var i = 1; i <= pdf.numPages; i++) {
-      var page = await pdf.getPage(i);
-      out.push(await onPage(page, i));
-    }
+  }
+
+  async function pdfPages(buf, onPage) {
+    var pdf = await openPdf(buf), out = [];
+    for (var i = 1; i <= pdf.numPages; i++) out.push(await onPage(await pdf.getPage(i), i));
     return out;
   }
 
@@ -548,30 +569,49 @@
     return (r && r.data && r.data.text) || '';
   }
 
+  // 识别一个文件并返回其中每一张发票的结果：单票 → 1 条；多票 PDF → 多条
   async function recognizeFile(f) {
-    var buf = await f.file.arrayBuffer();
+    var buf = await f.file.arrayBuffer(), result = [];
     if (isPdf(f)) {
-      var text = '';
-      try { text = await extractPdfText(buf); } catch (e) { text = ''; }
-      if (isMeaningfulText(text)) {
-        f.source = '文本层';
-        f.thumb = await pdfPages(buf, async function (page) { return (await renderPageToCanvas(page, 0.6)).toDataURL('image/jpeg', 0.55); })[0] || '';
-        return text;
+      var pdf = await openPdf(buf), pages = [];
+      for (var i = 1; i <= pdf.numPages; i++) {
+        var page = await pdf.getPage(i);
+        var tc = await page.getTextContent();
+        pages.push({
+          no: i, page: page,
+          text: (tc.items || []).map(function (it) { return it.str || ''; }).join(' '),
+          thumb: (await renderPageToCanvas(page, 0.8)).toDataURL('image/jpeg', 0.6)
+        });
       }
-      f.source = 'OCR';
-      var thumbs = await pdfPages(buf, async function (page) { return await renderPageToCanvas(page, 1.6); });
-      f.thumb = thumbs[0] ? thumbs[0].toDataURL('image/jpeg', 0.55) : '';
-      var pieces = [];
-      for (var i = 0; i < thumbs.length; i++) {
-        setProgress('OCR 识别 ' + f.name + ' 第 ' + (i + 1) + '/' + thumbs.length + ' 页');
-        pieces.push(await ocrCanvas(thumbs[i], f));
+      var meaningful = 0;
+      pages.forEach(function (p) { if (isMeaningfulText(p.text)) meaningful++; });
+      var multi = meaningful > 1;
+      for (var j = 0; j < pages.length; j++) {
+        var pg = pages[j], raw = pg.text, source = '文本层';
+        // 逐页判断：有文本层的页直接解析，扫描页才做 OCR，避免整份多票 PDF 被误拼成一张
+        if (!isMeaningfulText(raw)) {
+          source = 'OCR';
+          setProgress('OCR 识别 ' + f.file.name + ' 第 ' + pg.no + '/' + pages.length + ' 页');
+          raw = await ocrCanvas(await renderPageToCanvas(pg.page, 2), { name: f.file.name + ' 第' + pg.no + '页' });
+        }
+        var segs = splitInvoiceTexts(raw), showPage = multi || segs.length > 1;
+        segs.forEach(function (seg, k) {
+          result.push({
+            raw: seg, source: source, thumb: pg.thumb,
+            page: pg.no, seg: k,
+            displayName: f.file.name + (showPage ? '（第' + pg.no + '页' + (segs.length > 1 ? '-' + (k + 1) : '') + '）' : '')
+          });
+        });
       }
-      return pieces.join('\n');
+      return result;
     }
-    f.source = 'OCR';
     var c = await fileToCanvas(f.file);
-    f.thumb = c.toDataURL('image/jpeg', 0.55);
-    return await ocrCanvas(c, f);
+    result.push({
+      raw: await ocrCanvas(c, { name: f.file.name }), source: 'OCR',
+      thumb: c.toDataURL('image/jpeg', 0.55),
+      page: 1, seg: 0, displayName: f.file.name
+    });
+    return result;
   }
 
   /* ---------- 渲染 ---------- */
@@ -595,7 +635,7 @@
           '<div><label>金额(元)</label><input class="fa" inputmode="decimal" placeholder="0.00"></div>' +
         '</div>' +
         '<details class="raw"><summary>查看识别原文' + (f.source ? '（来源：' + f.source + '）' : '') + '</summary><pre></pre></details>';
-      box.querySelector('.name').textContent = f.file.name;
+      box.querySelector('.name').textContent = f.displayName || f.file.name;
       box.querySelector('.status').textContent = f.status || '待识别';
       box.querySelector('.fm').value = f.date ? f.date.m : '';
       box.querySelector('.fd').value = f.date ? f.date.d : '';
@@ -679,10 +719,19 @@
   function renderThumbs() {
     var host = $('thumbStrip');
     host.innerHTML = '';
+    var seen = {}, thumbs = [];
+    // 多票 PDF 会被拆成多张票，缩略图按票展示，避免因同类合并而漏掉票据
+    state.files.forEach(function (f) {
+      if (!f.include || f.status !== '完成' || !f.thumb || seen[f.thumb]) return;
+      seen[f.thumb] = 1; thumbs.push({ src: f.thumb, name: f.displayName || f.file.name });
+    });
     state.rows.forEach(function (row) {
-      if (!row.thumb) return;
+      if (!row.thumb || seen[row.thumb]) return;
+      seen[row.thumb] = 1; thumbs.push({ src: row.thumb, name: '' });
+    });
+    thumbs.forEach(function (t) {
       var img = document.createElement('img');
-      img.src = row.thumb; img.title = '已识别发票（仅用于核对，打印时贴在发票粘贴处）';
+      img.src = t.src; img.title = (t.name ? t.name + '　' : '') + '已识别发票（仅用于核对，打印时贴在发票粘贴处）';
       host.appendChild(img);
     });
   }
@@ -1048,27 +1097,52 @@
   $('recognizeBtn').addEventListener('click', async function () {
     if (state.busy) return;
     state.busy = true; syncButtons();
-    var errs = 0;
-    for (var i = 0; i < state.files.length; i++) {
-      var f = state.files[i];
-      if (f.status === '完成') continue;
-      f.status = '识别中'; renderFiles();
+    var errs = 0, groups = [], result = [];
+    // 同一份文件可能展开成多张票：按源文件分组，一份文件只读取/解码一次
+    state.files.forEach(function (f) {
+      var g = null;
+      for (var i = 0; i < groups.length; i++) { if (groups[i].file === f.file) { g = groups[i]; break; } }
+      if (!g) { g = { file: f.file, recs: [] }; groups.push(g); }
+      g.recs.push(f);
+    });
+    for (var gi = 0; gi < groups.length; gi++) {
+      var g = groups[gi];
+      if (g.recs.every(function (r) { return r.status === '完成'; })) { result = result.concat(g.recs); continue; }
+      // 先记住用户已经改过的字段，重新识别后不覆盖人工修正
+      var done = {};
+      g.recs.forEach(function (r) { if (r.status === '完成') done[r.page + '#' + (r.seg || 0)] = r; });
+      g.recs.forEach(function (r) { r.status = '识别中'; });
+      renderFiles();
       try {
-        var raw = await recognizeFile(f);
-        f.raw = raw;
-        var p = parseInvoice(raw);
-        f.date = p.date || f.date; f.amount = p.amount; f.content = p.content;
-        f.status = '完成';
+        var invoices = await recognizeFile(g.file);
+        invoices.forEach(function (inv) {
+          var old = done[inv.page + '#' + (inv.seg || 0)];
+          var p = parseInvoice(inv.raw);
+          result.push({
+            id: old ? old.id : ++uid,
+            file: g.file, fileName: g.file.name, displayName: inv.displayName,
+            page: inv.page, seg: inv.seg || 0,
+            status: '完成', include: old ? old.include : true,
+            date: (old && old.date) || p.date || null,
+            content: (old && old.content) || p.content || '',
+            amount: (old && old.amount) || p.amount || '',
+            remark: old ? old.remark : '',
+            raw: inv.raw, source: inv.source, thumb: inv.thumb
+          });
+        });
       } catch (e) {
-        f.status = '失败：' + (e && e.message ? e.message : e);
+        var msg = e && e.message ? e.message : e;
+        g.recs.forEach(function (r) { r.status = '失败：' + msg; });
         errs++;
+        result = result.concat(g.recs);
       }
       renderFiles();
     }
+    state.files = result;
     state.busy = false; setProgress('');
     renderFiles(); syncButtons();
     if (errs) showMsg('有 ' + errs + ' 个文件识别失败，可移除后重试或手动填写。', true);
-    else showMsg('识别完成。请核对每个文件下方的信息后再生成报销单。');
+    else showMsg('识别完成，共 ' + state.files.length + ' 张发票；同一 PDF 中的多张发票已自动拆分，请逐张核对后再生成报销单。');
   });
 
   $('clearFilesBtn').addEventListener('click', function () {
@@ -1133,7 +1207,7 @@
       var t = todayParts(); $('fYear').value = t.y; $('fMonth').value = t.m; $('fDay').value = t.d;
     }
     renderRows(); renderThumbs();
-    showMsg('已生成 ' + state.rows.length + ' 行明细（同类发票已合并、金额相加），可直接修改任意单元格；报销单日期已取最新发票日期。');
+    showMsg('已根据 ' + picked.length + ' 张发票生成 ' + state.rows.length + ' 行明细（同类发票已合并、单据张数累加、金额相加），可直接修改任意单元格；报销单日期已取最新发票日期。');
   });
 
   $('addRowBtn').addEventListener('click', function () { state.rows.push(blankRow()); renderRows(); });
