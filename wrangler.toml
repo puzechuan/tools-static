@@ -1,0 +1,7 @@
+# Cloudflare Pages 项目配置
+# Wrangler 名称只允许小写字母、数字和连字符
+name = "tools-static"
+compatibility_date = "2026-12-15"
+
+# 纯静态站点：HTML、favicon、vendor 与 templates 均位于仓库根目录
+pages_build_output_dir = "./"

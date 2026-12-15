@@ -1,0 +1,1406 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线编辑 PDF</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" href="/favicon.ico" sizes="any">
+<style>
+  :root {
+    --bg: #f5f6fa;
+    --card: #fff;
+    --line: #e5e7eb;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #4f46e5;
+    --accent-dark: #4338ca;
+    --accent-soft: #eef2ff;
+    --danger: #dc2626;
+    --ok: #059669;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px; line-height: 1.5; display: flex; flex-direction: column;
+  }
+  button { font-family: inherit; font-size: 13px; }
+  .topbar {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+    padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line);
+  }
+  .brand { color: var(--accent); font-weight: 700; text-decoration: none; }
+  .brand:hover { text-decoration: underline; }
+  .crumb { color: #9ca3af; }
+  .top-actions { margin-left: auto; display: flex; gap: 10px; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .btn.primary {
+    background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, .2);
+  }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-dark); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.on { border-color: var(--accent); color: var(--accent-dark); background: var(--accent-soft); }
+  .toolbar {
+    flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--line);
+  }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .group.right { margin-left: auto; }
+  .tool {
+    border: 1px solid var(--line); background: #fff; color: var(--muted);
+    padding: 7px 12px; border-radius: 8px; cursor: pointer;
+  }
+  .tool:hover { border-color: #c7d2fe; color: var(--accent); }
+  .tool.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); font-weight: 700; }
+  .swatch {
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff;
+    outline: 1px solid var(--line); cursor: pointer; padding: 0;
+  }
+  .swatch.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input[type=color] { width: 30px; height: 28px; border: 1px solid var(--line); border-radius: 6px; padding: 2px; background: #fff; cursor: pointer; }
+  input[type=range] { width: 96px; accent-color: var(--accent); }
+  .label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .val { font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; color: var(--text); }
+  .divider { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  .main { flex: 1 1 auto; display: flex; min-height: 0; }
+  .sidebar {
+    flex: 0 0 168px; background: var(--card); border-right: 1px solid var(--line);
+    overflow-y: auto; padding: 12px;
+  }
+  .side-title { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .thumb-item {
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px; margin-bottom: 10px;
+    cursor: pointer; background: #fff; position: relative;
+  }
+  .thumb-item.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .thumb-item canvas { display: block; width: 100%; height: auto; background: #fff; }
+  .thumb-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .thumb-del { border: 0; background: transparent; color: #9ca3af; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
+  .thumb-del:hover { color: var(--danger); }
+  .workspace { flex: 1 1 auto; min-width: 0; overflow: auto; position: relative; }
+  .workspace.over { outline: 3px dashed var(--accent); outline-offset: -8px; }
+  .drop-hint {
+    position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;
+    gap: 8px; color: var(--muted); text-align: center; padding: 20px;
+    cursor: pointer; user-select: none;
+  }
+  .drop-hint svg { width: 56px; height: 56px; color: #c7d2fe; }
+  .drop-hint strong { color: var(--text); font-size: 17px; }
+  .stage-wrap { min-height: 100%; padding: 24px; width: max-content; min-width: 100%; }
+  .stage { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 8px 26px rgba(17, 24, 39, .14); }
+  .stage canvas { display: block; }
+  #drawCanvas { position: absolute; left: 0; top: 0; touch-action: none; }
+  #drawCanvas[data-tool="none"] { cursor: default; }
+  #drawCanvas[data-tool="eraser"] { cursor: cell; }
+  #drawCanvas:not([data-tool="none"]) { cursor: crosshair; }
+  .text-editor { position: absolute; z-index: 5; }
+  .text-editor input {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    border: 1px solid var(--accent); border-radius: 4px; padding: 2px 4px;
+    background: rgba(255, 255, 255, .95); outline: none; box-shadow: 0 2px 8px rgba(79, 70, 229, .2);
+  }
+  .status {
+    flex: 0 0 auto; min-height: 30px; padding: 6px 20px; border-top: 1px solid var(--line);
+    background: var(--card); color: var(--muted); font-size: 12px;
+  }
+  .status.error { color: var(--danger); }
+  .status.success { color: var(--ok); }
+  .tip { color: #9ca3af; font-size: 12px; }
+  /* 水印面板：默认关闭，开启后才叠加到预览、打印与导出 */
+  .wm-panel {
+    position: fixed; z-index: 40; width: 272px; padding: 12px;
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .16);
+  }
+  .wm-switch { display: flex; align-items: center; gap: 7px; font-weight: 600; cursor: pointer; }
+  .wm-switch input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+  .wm-body { margin-top: 11px; }
+  .wm-body[data-off="1"] { opacity: .45; }
+  .wm-body[data-off="1"] input, .wm-body[data-off="1"] select { cursor: not-allowed; }
+  .wm-row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .wm-row:last-of-type { margin-bottom: 0; }
+  .wm-row > .label { flex: 0 0 54px; }
+  .wm-row input[type="text"] {
+    flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 6px;
+    padding: 5px 8px; font: inherit; color: var(--text); background: #fff;
+  }
+  .wm-row input[type="text"]:focus { outline: none; border-color: var(--accent); }
+  .wm-row input[type="range"] { width: auto; flex: 1; min-width: 0; }
+  .wm-row .val { min-width: 34px; font-size: 12px; color: var(--muted); }
+  .wm-row select {
+    flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px;
+    font: inherit; color: var(--text); background: #fff;
+  }
+  .wm-note { margin: 11px 0 0; color: #9ca3af; font-size: 12px; line-height: 1.55; }
+  /* 用浏览器菜单直接打印时兜底：去掉界面，只留当前页；整份文档打印走工具栏的「打印」按钮。 */
+  @media print {
+    @page { margin: 0; }
+    .topbar, .toolbar, .sidebar, .status, .wm-panel { display: none !important; }
+    html, body { height: auto; }
+    body { background: #fff; display: block; }
+    .main { display: block; }
+    .workspace { overflow: visible; }
+    .stage-wrap { padding: 0; min-width: 0; width: auto; }
+    .stage { box-shadow: none; margin: 0; overflow: hidden; }
+    .stage canvas { width: 99.8% !important; height: auto !important; }
+  }
+  @media (max-width: 720px) {
+    .sidebar { flex-basis: 108px; padding: 8px; }
+    .group.right { margin-left: 0; }
+    .label.hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">万能工具箱</a>
+  <span class="crumb">/ 在线编辑</span>
+  <div class="top-actions">
+    <label class="btn" for="fileInput">打开 PDF</label>
+    <input id="fileInput" type="file" accept=".pdf,application/pdf" hidden>
+    <button type="button" class="btn" id="printBtn" disabled title="按打印对话框输出，也可在打印机里选择「另存为 PDF」">打印</button>
+    <button type="button" class="btn primary" id="exportBtn" disabled>导出 PDF</button>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="group" id="toolGroup">
+    <button type="button" class="tool active" data-tool="none">浏览</button>
+    <button type="button" class="tool" data-tool="pen">画笔</button>
+    <button type="button" class="tool" data-tool="highlight">高亮</button>
+    <button type="button" class="tool" data-tool="rect">矩形</button>
+    <button type="button" class="tool" data-tool="text">文字</button>
+    <button type="button" class="tool" data-tool="replace" title="点击 PDF 原有文字，输入新内容替换">改字</button>
+    <button type="button" class="tool" data-tool="eraser">橡皮</button>
+  </div>
+  <div class="divider"></div>
+  <div class="group">
+    <button type="button" class="swatch active" data-color="#e11d48" style="background:#e11d48" title="红色"></button>
+    <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="橙色"></button>
+    <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="绿色"></button>
+    <button type="button" class="swatch" data-color="#2563eb" style="background:#2563eb" title="蓝色"></button>
+    <button type="button" class="swatch" data-color="#111827" style="background:#111827" title="黑色"></button>
+    <input type="color" id="colorPicker" value="#e11d48" title="自定义颜色">
+    <span class="divider"></span>
+    <span class="label hide-sm">粗细/字号</span>
+    <input type="range" id="sizeRange" min="1" max="32" value="4" title="画笔/矩形粗细，文字字号">
+    <span class="val" id="sizeVal">4</span>
+  </div>
+  <div class="group right">
+    <button type="button" class="btn" id="undoBtn" title="撤销本页最后一次标注">撤销</button>
+    <button type="button" class="btn" id="clearBtn" title="清空本页所有标注">清空本页</button>
+    <span class="divider"></span>
+    <button type="button" class="btn" id="wmBtn" title="添加水印，默认关闭">水印</button>
+    <span class="divider"></span>
+    <button type="button" class="btn" id="prevBtn" title="上一页">‹</button>
+    <span class="val" id="pageLabel">0 / 0</span>
+    <button type="button" class="btn" id="nextBtn" title="下一页">›</button>
+    <button type="button" class="btn" id="delPageBtn" title="删除当前页">删页</button>
+    <span class="divider"></span>
+    <button type="button" class="btn" id="zoomOut" title="缩小">−</button>
+    <span class="val" id="zoomLabel">120%</span>
+    <button type="button" class="btn" id="zoomIn" title="放大">＋</button>
+  </div>
+</div>
+
+<div class="wm-panel" id="wmPanel" hidden>
+  <label class="wm-switch"><input type="checkbox" id="wmOn"> 添加水印（默认关闭）</label>
+  <div class="wm-body" id="wmBody" data-off="1">
+    <div class="wm-row">
+      <span class="label">文字</span>
+      <input type="text" id="wmText" maxlength="30" value="内部资料" placeholder="水印文字">
+    </div>
+    <div class="wm-row">
+      <span class="label">不透明度</span>
+      <input type="range" id="wmOpacity" min="4" max="40" step="1" value="12">
+      <span class="val" id="wmOpacityVal">12%</span>
+    </div>
+    <div class="wm-row">
+      <span class="label">角度</span>
+      <select id="wmAngle">
+        <option value="-30">斜向 -30°</option>
+        <option value="-45">斜向 -45°</option>
+        <option value="0">水平</option>
+      </select>
+    </div>
+    <p class="wm-note">不写入原文件，只在预览、打印与导出时叠加；关闭即完全不加水印。开启后导出会让每一页都栅格化，文字不再可选。</p>
+  </div>
+</div>
+
+<div class="main" id="mainArea">
+  <aside class="sidebar">
+    <div class="side-title">页面（<span id="pageCount">0</span>）</div>
+    <div id="thumbs"></div>
+  </aside>
+  <section class="workspace" id="workspace">
+    <div class="drop-hint" id="dropHint">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <path d="M14 2v6h6"></path>
+        <path d="M9 15h6"></path><path d="m12 12 3 3-3 3"></path>
+      </svg>
+      <strong>双击页面打开 PDF，或把文件拖到这里</strong>
+      <span class="tip">文字、高亮、画笔、矩形均在浏览器内处理，文件不会上传</span>
+    </div>
+    <div class="stage-wrap" id="stageWrap" hidden>
+      <div class="stage" id="stage">
+        <canvas id="baseCanvas"></canvas>
+        <canvas id="drawCanvas" data-tool="none"></canvas>
+        <div class="text-editor" id="textEditor" hidden>
+          <input type="text" id="textInput" placeholder="输入文字，回车确认">
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="status" id="status">提示：选择工具后在页面上拖拽或点击即可标注；「打印」或「导出」会把标注合成进页面，文字将不再可选。</div>
+
+<script src="/vendor/pdf.min.js"></script>
+<script src="/vendor/pdf-lib.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // 编辑全程在浏览器内完成，不经过服务器，因此没有硬性大小/页数上限。
+  // 下面只是"软提醒"阈值：超过时先确认一次，用户同意即可继续。
+  var BIG_FILE_BYTES = 150 * 1024 * 1024;
+  var BIG_PAGES = 300;
+  var THUMB_EAGER = 12;
+  var FONT = '"PingFang SC", "Microsoft YaHei", sans-serif';
+
+  var fileInput = document.getElementById('fileInput');
+  var exportBtn = document.getElementById('exportBtn');
+  var printBtn = document.getElementById('printBtn');
+  var toolGroup = document.getElementById('toolGroup');
+  var colorPicker = document.getElementById('colorPicker');
+  var sizeRange = document.getElementById('sizeRange');
+  var sizeVal = document.getElementById('sizeVal');
+  var undoBtn = document.getElementById('undoBtn');
+  var clearBtn = document.getElementById('clearBtn');
+  var prevBtn = document.getElementById('prevBtn');
+  var nextBtn = document.getElementById('nextBtn');
+  var delPageBtn = document.getElementById('delPageBtn');
+  var zoomOut = document.getElementById('zoomOut');
+  var zoomIn = document.getElementById('zoomIn');
+  var zoomLabel = document.getElementById('zoomLabel');
+  var pageLabel = document.getElementById('pageLabel');
+  var pageCountEl = document.getElementById('pageCount');
+  var thumbs = document.getElementById('thumbs');
+  var workspace = document.getElementById('workspace');
+  var dropHint = document.getElementById('dropHint');
+  var stageWrap = document.getElementById('stageWrap');
+  var stage = document.getElementById('stage');
+  var baseCanvas = document.getElementById('baseCanvas');
+  var drawCanvas = document.getElementById('drawCanvas');
+  var textEditor = document.getElementById('textEditor');
+  var textInput = document.getElementById('textInput');
+  var statusEl = document.getElementById('status');
+  var wmBtn = document.getElementById('wmBtn');
+  var wmPanel = document.getElementById('wmPanel');
+  var wmOn = document.getElementById('wmOn');
+  var wmBody = document.getElementById('wmBody');
+  var wmText = document.getElementById('wmText');
+  var wmOpacity = document.getElementById('wmOpacity');
+  var wmOpacityVal = document.getElementById('wmOpacityVal');
+  var wmAngle = document.getElementById('wmAngle');
+
+  var state = {
+    pdf: null,
+    sourceBytes: null,
+    pages: [],
+    current: 0,
+    scale: 1.2,
+    tool: 'none',
+    color: '#e11d48',
+    size: 4,
+    draft: null,
+    drawing: false,
+    renderTask: null,
+    baseVp: null,
+    textPoint: null,
+    replaceTarget: null,
+    selection: null,
+    colorTouched: false,
+    committing: false,
+    printing: false,
+    // 水印默认关闭；打开后只叠加在预览 / 打印 / 导出的输出上，不改原文件
+    watermark: { on: false, text: '内部资料', opacity: 0.12, angle: -30 }
+  };
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function fmt(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function updateChrome() {
+    var n = state.pages.length;
+    pageCountEl.textContent = n;
+    pageLabel.textContent = n ? (state.current + 1) + ' / ' + n : '0 / 0';
+    zoomLabel.textContent = Math.round(state.scale * 100) + '%';
+    exportBtn.disabled = n === 0;
+    printBtn.disabled = n === 0 || state.printing;
+    undoBtn.disabled = clearBtn.disabled = delPageBtn.disabled = n === 0;
+    prevBtn.disabled = n === 0 || state.current === 0;
+    nextBtn.disabled = n === 0 || state.current === n - 1;
+    drawCanvas.dataset.tool = state.tool;
+  }
+
+  function selectTool(tool) {
+    state.tool = tool;
+    Array.prototype.forEach.call(toolGroup.querySelectorAll('button'), function (b) {
+      b.classList.toggle('active', b.dataset.tool === tool);
+    });
+    if (tool === 'replace') {
+      state.colorTouched = false;
+      setStatus('改字：点击 PDF 上要修改的字/词，输入新内容后回车确认。默认沿用原文字颜色，可在上方改色。该页导出后会栅格化。');
+    }
+    updateChrome();
+  }
+
+  function setColor(color) {
+    state.color = color;
+    state.colorTouched = true;
+    colorPicker.value = color;
+    Array.prototype.forEach.call(document.querySelectorAll('.swatch'), function (b) {
+      b.classList.toggle('active', b.dataset.color.toLowerCase() === color.toLowerCase());
+    });
+  }
+
+  function posOf(e) {
+    var r = drawCanvas.getBoundingClientRect();
+    var w = r.width, h = r.height;
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - r.left) / w)),
+      y: Math.max(0, Math.min(1, (e.clientY - r.top) / h)),
+      px: e.clientX - r.left,
+      py: e.clientY - r.top,
+      w: w,
+      h: h
+    };
+  }
+
+  function drawOne(ctx, a, w, h) {
+    ctx.save();
+    if (a.type === 'pen') {
+      if (!a.points.length) { ctx.restore(); return; }
+      ctx.strokeStyle = a.color;
+      ctx.lineWidth = Math.max(0.5, a.width * w);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.points[0][0] * w, a.points[0][1] * h);
+      for (var i = 1; i < a.points.length; i++) ctx.lineTo(a.points[i][0] * w, a.points[i][1] * h);
+      if (a.points.length === 1) ctx.lineTo(a.points[0][0] * w + 0.01, a.points[0][1] * h + 0.01);
+      ctx.stroke();
+    } else if (a.type === 'highlight') {
+      ctx.globalAlpha = 0.38;
+      ctx.fillStyle = a.color;
+      ctx.fillRect(Math.min(a.x1, a.x2) * w, Math.min(a.y1, a.y2) * h,
+        Math.abs(a.x2 - a.x1) * w, Math.abs(a.y2 - a.y1) * h);
+    } else if (a.type === 'rect') {
+      ctx.strokeStyle = a.color;
+      ctx.lineWidth = Math.max(0.5, a.width * w);
+      ctx.strokeRect(Math.min(a.x1, a.x2) * w, Math.min(a.y1, a.y2) * h,
+        Math.abs(a.x2 - a.x1) * w, Math.abs(a.y2 - a.y1) * h);
+    } else if (a.type === 'text') {
+      var fs = Math.max(6, a.size * w);
+      ctx.fillStyle = a.color;
+      ctx.font = fs + 'px ' + FONT;
+      ctx.textBaseline = 'top';
+      var lines = String(a.text).split('\n');
+      for (var j = 0; j < lines.length; j++) ctx.fillText(lines[j], a.x * w, a.y * h + j * fs * 1.25);
+    } else if (a.type === 'replace') {
+      var bx = a.x * w, by = a.y * h, bw = a.w * w, bh = a.h * h;
+      ctx.fillStyle = a.bg || '#ffffff';
+      ctx.fillRect(bx, by, bw, bh);
+      var rfs = Math.max(5, a.fontNorm * w);
+      ctx.fillStyle = a.color;
+      ctx.font = rfs + 'px ' + FONT;
+      var measured = ctx.measureText(String(a.text)).width;
+      if (measured > bw && measured > 0) {
+        rfs = Math.max(5, rfs * (bw / measured) * 0.98);
+        ctx.font = rfs + 'px ' + FONT;
+      }
+      ctx.textBaseline = 'top';
+      ctx.fillText(String(a.text), bx, by + Math.max(0, (bh - rfs) / 2 - rfs * 0.08));
+    }
+    ctx.restore();
+  }
+
+  function drawAll(ctx, list, w, h) {
+    for (var i = 0; i < list.length; i++) drawOne(ctx, list[i], w, h);
+  }
+
+  // 水印是否真的生效：开关打开且文字不为空
+  function watermarkOn() {
+    return !!state.watermark.on && String(state.watermark.text).trim() !== '';
+  }
+
+  // 平铺式水印：先把画布绕中心转到水印角度，再按对角线半径铺满文字，
+  // 这样不管纸张比例如何，旋转后都不会出现空白角。
+  function drawWatermark(ctx, w, h) {
+    if (!watermarkOn()) return;
+    var wm = state.watermark;
+    var text = String(wm.text).trim();
+    var fontSize = Math.max(7, Math.min(w, h) * 0.055);
+    ctx.save();
+    ctx.globalAlpha = wm.opacity;
+    ctx.fillStyle = '#111827';
+    ctx.font = '700 ' + fontSize.toFixed(1) + 'px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate((wm.angle * Math.PI) / 180);
+    var stepX = ctx.measureText(text).width + fontSize * 1.6;
+    var stepY = fontSize * 3.6;
+    var radius = Math.sqrt(w * w + h * h) / 2;
+    var cols = Math.ceil(radius / stepX) + 1;
+    var rows = Math.ceil(radius / stepY) + 1;
+    for (var r = -rows; r <= rows; r++) {
+      var shift = ((r % 2) + 2) % 2 ? stepX / 2 : 0;   // 奇偶行错开半格，看起来更像水印
+      for (var c = -cols; c <= cols; c++) {
+        ctx.fillText(text, c * stepX + shift, r * stepY);
+      }
+    }
+    ctx.restore();
+  }
+
+  function redrawOverlay() {
+    if (!state.pages.length) return;
+    var r = drawCanvas.getBoundingClientRect();
+    var ctx = drawCanvas.getContext('2d');
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    var items = state.pages[state.current].annotations.concat(state.draft ? [state.draft] : []);
+    drawAll(ctx, items, r.width, r.height);
+    drawWatermark(ctx, r.width, r.height);
+    if (state.selection) {
+      var s = state.selection;
+      ctx.save();
+      ctx.strokeStyle = '#4f46e5';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(s.x * r.width, s.y * r.height, s.w * r.width, s.h * r.height);
+      ctx.restore();
+    }
+  }
+
+  async function renderCurrent() {
+    if (!state.pages.length) return;
+    if (state.renderTask) {
+      try { state.renderTask.cancel(); } catch (e) {}
+      state.renderTask = null;
+    }
+    var entry = state.pages[state.current];
+    var vp = entry.pdfPage.getViewport({ scale: state.scale });
+    state.baseVp = vp;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    baseCanvas.width = Math.max(1, Math.round(vp.width * dpr));
+    baseCanvas.height = Math.max(1, Math.round(vp.height * dpr));
+    baseCanvas.style.width = vp.width + 'px';
+    baseCanvas.style.height = vp.height + 'px';
+    drawCanvas.width = baseCanvas.width;
+    drawCanvas.height = baseCanvas.height;
+    drawCanvas.style.width = vp.width + 'px';
+    drawCanvas.style.height = vp.height + 'px';
+
+    var transform = dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null;
+    try {
+      state.renderTask = entry.pdfPage.render({
+        canvasContext: baseCanvas.getContext('2d'),
+        viewport: vp,
+        transform: transform
+      });
+      await state.renderTask.promise;
+      state.renderTask = null;
+      redrawOverlay();
+    } catch (e) {
+      if (!e || e.name !== 'RenderingCancelledException') {
+        setStatus('页面渲染失败：' + (e && e.message || e), 'error');
+      }
+    }
+  }
+
+  async function renderThumb(i, canvas) {
+    var entry = state.pages[i];
+    if (!entry) return;
+    var vp = entry.pdfPage.getViewport({ scale: 0.16 });
+    canvas.width = Math.max(1, Math.round(vp.width));
+    canvas.height = Math.max(1, Math.round(vp.height));
+    var ctx = canvas.getContext('2d');
+    try {
+      await entry.pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+    } catch (e) { return; }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawAll(ctx, entry.annotations, canvas.width, canvas.height);
+    drawWatermark(ctx, canvas.width, canvas.height);
+  }
+
+  // 缩略图惰性渲染：可见区域优先，其余在后台一张张补齐，避免大文档一打开就排队画上千张图。
+  var thumbObserver = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) paintThumb(Number(en.target.dataset.index));
+        });
+      }, { rootMargin: '240px 0px' })
+    : null;
+
+  var thumbFillToken = 0;
+
+  function sizeThumb(canvas, entry) {
+    var vp = entry.pdfPage.getViewport({ scale: 0.16 });
+    canvas.width = Math.max(1, Math.round(vp.width));
+    canvas.height = Math.max(1, Math.round(vp.height));
+  }
+
+  function paintThumb(i) {
+    var item = thumbs.children[i];
+    if (!item) return Promise.resolve();
+    item.dataset.rendered = '1';
+    if (thumbObserver) thumbObserver.unobserve(item);
+    return renderThumb(i, item.querySelector('canvas'));
+  }
+
+  async function fillThumbs(token) {
+    for (var i = 0; i < state.pages.length; i++) {
+      if (token !== thumbFillToken) return;               // 侧栏已重绘，放弃这一轮
+      var item = thumbs.children[i];
+      if (!item || item.dataset.rendered === '1') continue;
+      await paintThumb(i);
+      await new Promise(function (r) { setTimeout(r, 40); }); // 让出主线程，交互不卡
+    }
+  }
+
+  function renderThumbs() {
+    if (thumbObserver) thumbObserver.disconnect();
+    thumbs.innerHTML = '';
+    state.pages.forEach(function (entry, i) {
+      var item = document.createElement('div');
+      item.className = 'thumb-item' + (i === state.current ? ' active' : '');
+      item.dataset.index = String(i);
+      item.innerHTML =
+        '<div class="thumb-head"><span>第 ' + (i + 1) + ' 页</span>' +
+        '<button type="button" class="thumb-del" data-del="' + i + '" title="删除此页">×</button></div>' +
+        '<canvas></canvas>';
+      item.addEventListener('click', function () { goToPage(i); });
+      thumbs.appendChild(item);
+      var canvas = item.querySelector('canvas');
+      sizeThumb(canvas, entry);
+      if (!thumbObserver || i < THUMB_EAGER || i === state.current) paintThumb(i);
+      else thumbObserver.observe(item);
+    });
+    // 首屏画完后，后台把剩下的补齐；滚动跳过的也会在稍后出现。
+    fillThumbs(++thumbFillToken);
+  }
+
+  function refreshThumb(i) {
+    var canvas = thumbs.children[i] && thumbs.children[i].querySelector('canvas');
+    if (canvas) renderThumb(i, canvas);
+  }
+
+  async function goToPage(i) {
+    if (i < 0 || i >= state.pages.length) return;
+    state.current = i;
+    state.draft = null;
+    if (!textEditor.hidden) closeTextEditor();
+    updateChrome();
+    Array.prototype.forEach.call(thumbs.children, function (el, idx) {
+      el.classList.toggle('active', idx === i);
+    });
+    // 跳到还没渲染缩略图的页时补渲染一张，保证侧栏与主视图一致。
+    paintThumb(i);
+    await renderCurrent();
+  }
+
+  function zoom(delta) {
+    var next = Math.round((state.scale + delta) * 10) / 10;
+    state.scale = Math.max(0.4, Math.min(3, next));
+    state.draft = null;
+    if (!textEditor.hidden) closeTextEditor();
+    updateChrome();
+    renderCurrent();
+  }
+
+  async function loadFile(file) {
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+      setStatus('请选择 PDF 文件。', 'error');
+      return;
+    }
+    if (file.size > BIG_FILE_BYTES) {
+      var okSize = window.confirm(
+        '「' + file.name + '」有 ' + fmt(file.size) + '，\n' +
+        '浏览器需要整份载入内存，打开与导出可能较慢，超大文件甚至可能失败。是否继续？'
+      );
+      if (!okSize) { setStatus('已取消打开。'); return; }
+    }
+    if (!textEditor.hidden) closeTextEditor();
+    setStatus('正在打开 ' + file.name + ' …');
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
+      var task = pdfjsLib.getDocument({
+        data: new Uint8Array(await file.arrayBuffer()),
+        cMapUrl: '/vendor/cmaps/',
+        cMapPacked: true,
+        standardFontDataUrl: '/vendor/standard_fonts/'
+      });
+      var pdf = await task.promise;
+      if (pdf.numPages > BIG_PAGES) {
+        var okPages = window.confirm(
+          '该文件共 ' + pdf.numPages + ' 页，\n' +
+          '缩略图与逐页渲染会占用较多内存、滚动时可能卡顿。是否继续？'
+        );
+        if (!okPages) {
+          try { await pdf.destroy(); } catch (e) {}
+          setStatus('已取消打开。');
+          return;
+        }
+      }
+      var bytes = new Uint8Array(await file.arrayBuffer());
+      var pages = [];
+      for (var i = 1; i <= pdf.numPages; i++) {
+        if (pdf.numPages > 20 && (i === 1 || i % 10 === 0 || i === pdf.numPages)) {
+          setStatus('正在解析页面 ' + i + ' / ' + pdf.numPages + ' …');
+        }
+        var pdfPage = await pdf.getPage(i);
+        var entry = { pdfPage: pdfPage, sourceIndex: i, annotations: [], textItems: [] };
+        try {
+          var tc = await pdfPage.getTextContent();
+          var vp1 = pdfPage.getViewport({ scale: 1 });
+          tc.items.forEach(function (it) {
+            if (!it.str || !it.str.trim() || !it.transform) return;
+            var tx = pdfjsLib.Util.transform(vp1.transform, it.transform);
+            var fontHeight = Math.hypot(tx[2], tx[3]);
+            var widthPx = Math.abs(it.width) * vp1.scale;
+            if (!fontHeight || fontHeight < 1 || !widthPx || widthPx < 0.5) return;
+            entry.textItems.push({
+              str: it.str,
+              x: tx[4] / vp1.width,
+              y: (tx[5] - fontHeight * 0.82) / vp1.height,
+              w: widthPx / vp1.width,
+              h: (fontHeight * 1.18) / vp1.height,
+              fontNorm: fontHeight / vp1.width
+            });
+          });
+        } catch (e) {}
+        pages.push(entry);
+      }
+      state.pdf = pdf;
+      state.sourceBytes = bytes;
+      state.pages = pages;
+      state.current = 0;
+      state.draft = null;
+      dropHint.hidden = true;
+      stageWrap.hidden = false;
+      updateChrome();
+      await renderCurrent();
+      renderThumbs();
+      var textTotal = pages.reduce(function (n, p) { return n + p.textItems.length; }, 0);
+      setStatus('已打开 ' + file.name + '（' + pages.length + ' 页）。' +
+        (textTotal ? '检测到 ' + textTotal + ' 个文字块，可用「改字」替换。' : '未检测到文字层，无法改字（扫描件需先 OCR）。'), 'success');
+    } catch (e) {
+      setStatus('打开失败：' + (e && e.message || e), 'error');
+    }
+  }
+
+  function distToSeg(px, py, x1, y1, x2, y2) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    if (!len2) return Math.hypot(px - x1, py - y1);
+    var t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function hitTest(a, p) {
+    var w = p.w, h = p.h;
+    var r = Math.max(6, state.size * state.scale * 1.5);
+    if (a.type === 'pen') {
+      var pts = a.points;
+      var tol = r + a.width * w / 2;
+      for (var i = 0; i < pts.length; i++) {
+        if (distToSeg(p.px, p.py, pts[i][0] * w, pts[i][1] * h,
+          pts[Math.min(i + 1, pts.length - 1)][0] * w, pts[Math.min(i + 1, pts.length - 1)][1] * h) <= tol) return true;
+      }
+      return false;
+    }
+    var x1, y1, x2, y2;
+    if (a.type === 'replace') {
+      x1 = a.x * w; y1 = a.y * h;
+      x2 = (a.x + a.w) * w; y2 = (a.y + a.h) * h;
+    } else if (a.type === 'text') {
+      var fs = a.size * w;
+      x1 = a.x * w; y1 = a.y * h;
+      x2 = x1 + Math.max(fs, String(a.text).length * fs * 0.75);
+      y2 = y1 + String(a.text).split('\n').length * fs * 1.3;
+    } else {
+      x1 = Math.min(a.x1, a.x2) * w; x2 = Math.max(a.x1, a.x2) * w;
+      y1 = Math.min(a.y1, a.y2) * h; y2 = Math.max(a.y1, a.y2) * h;
+    }
+    return p.px >= x1 - r && p.px <= x2 + r && p.py >= y1 - r && p.py <= y2 + r;
+  }
+
+  function eraseAt(p) {
+    var list = state.pages[state.current].annotations;
+    var kept = list.filter(function (a) { return !hitTest(a, p); });
+    if (kept.length !== list.length) {
+      state.pages[state.current].annotations = kept;
+      redrawOverlay();
+      refreshThumb(state.current);
+    }
+  }
+
+  function findTextItem(p) {
+    var items = state.pages[state.current].textItems || [];
+    var best = null, bestDist = Infinity;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var x1 = it.x * p.w, y1 = it.y * p.h;
+      var x2 = (it.x + it.w) * p.w, y2 = (it.y + it.h) * p.h;
+      var cx = Math.max(x1, Math.min(p.px, x2));
+      var cy = Math.max(y1, Math.min(p.py, y2));
+      var d = Math.hypot(p.px - cx, p.py - cy);
+      if (d < bestDist) { bestDist = d; best = { item: it, index: i }; }
+    }
+    return bestDist <= Math.max(14, 12 * state.scale) ? best : null;
+  }
+
+  function sampleBackground(item) {
+    var r = drawCanvas.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var ctx = baseCanvas.getContext('2d');
+    var bx = item.x * r.width, by = (item.y + item.h / 2) * r.height;
+    var candidates = [
+      [bx - 2, by],
+      [bx + item.w * r.width + 2, by],
+      [bx + 2, item.y * r.height - 2],
+      [bx + 2, (item.y + item.h) * r.height + 2]
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      var x = Math.round(candidates[i][0] * dpr), y = Math.round(candidates[i][1] * dpr);
+      if (x < 0 || y < 0 || x >= baseCanvas.width || y >= baseCanvas.height) continue;
+      try {
+        var d = ctx.getImageData(x, y, 1, 1).data;
+        return 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')';
+      } catch (e) {}
+    }
+    return '#ffffff';
+  }
+
+  function parseRGB(s) {
+    var m = /rgb\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)\)/.exec(s || '');
+    if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (/^#[0-9a-f]{6}$/i.test(s || '')) {
+      return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+    }
+    return [255, 255, 255];
+  }
+
+  function sampleTextColor(item, bg) {
+    var r = drawCanvas.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var x0 = Math.max(0, Math.floor(item.x * r.width * dpr));
+    var y0 = Math.max(0, Math.floor(item.y * r.height * dpr));
+    var x1 = Math.min(baseCanvas.width - 1, Math.ceil((item.x + item.w) * r.width * dpr));
+    var y1 = Math.min(baseCanvas.height - 1, Math.ceil((item.y + item.h) * r.height * dpr));
+    if (x1 <= x0 || y1 <= y0) return '#111827';
+    var back = parseRGB(bg);
+    try {
+      var data = baseCanvas.getContext('2d').getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1).data;
+      var best = null, bestDist = -1;
+      for (var y = 0; y < y1 - y0 + 1; y += 2) {
+        for (var x = 0; x < x1 - x0 + 1; x += 2) {
+          var i = (y * (x1 - x0 + 1) + x) * 4;
+          var d = Math.abs(data[i] - back[0]) + Math.abs(data[i + 1] - back[1]) + Math.abs(data[i + 2] - back[2]);
+          if (d > bestDist) { bestDist = d; best = [data[i], data[i + 1], data[i + 2]]; }
+        }
+      }
+      if (best && bestDist > 30) return 'rgb(' + best[0] + ',' + best[1] + ',' + best[2] + ')';
+    } catch (e) {}
+    return '#111827';
+  }
+
+  function closeTextEditor() {
+    textEditor.hidden = true;
+    state.textPoint = null;
+    state.replaceTarget = null;
+    state.selection = null;
+    redrawOverlay();
+  }
+
+  function showReplaceEditor(p) {
+    var found = findTextItem(p);
+    if (!found) {
+      setStatus('这里没有识别到文字，请直接点击要改的字或词。', 'error');
+      return;
+    }
+    var anns = state.pages[state.current].annotations;
+    var existing = null;
+    for (var i = 0; i < anns.length; i++) {
+      if (anns[i].type === 'replace' && anns[i].sourceIndex === found.index) { existing = anns[i]; break; }
+    }
+    state.replaceTarget = { index: found.index, item: found.item, existing: existing };
+    state.selection = { x: found.item.x, y: found.item.y, w: found.item.w, h: found.item.h };
+    textEditor.hidden = false;
+    textEditor.style.left = (found.item.x * p.w) + 'px';
+    textEditor.style.top = ((found.item.y + found.item.h) * p.h + 2) + 'px';
+    textInput.value = existing ? existing.text : found.item.str;
+    textInput.style.fontSize = Math.max(12, found.item.fontNorm * p.w) + 'px';
+    var previewBg = existing ? existing.bg : sampleBackground(found.item);
+    textInput.style.color = state.colorTouched ? state.color :
+      (existing ? existing.color : sampleTextColor(found.item, previewBg));
+    setTimeout(function () { textInput.focus(); textInput.select(); }, 0);
+    redrawOverlay();
+  }
+
+  function commitReplace() {
+    if (state.committing || !state.replaceTarget) return;
+    state.committing = true;
+    var t = state.replaceTarget;
+    var value = textInput.value;
+    if (value.trim()) {
+      var bg = t.existing ? t.existing.bg : sampleBackground(t.item);
+      var textColor = state.colorTouched ? state.color :
+        (t.existing ? t.existing.color : sampleTextColor(t.item, bg));
+      var patch = {
+        type: 'replace', sourceIndex: t.index,
+        x: t.item.x, y: t.item.y, w: t.item.w, h: t.item.h,
+        fontNorm: t.item.fontNorm,
+        text: value, color: textColor,
+        bg: bg, original: t.item.str
+      };
+      if (t.existing) Object.assign(t.existing, patch);
+      else state.pages[state.current].annotations.push(patch);
+      refreshThumb(state.current);
+      setStatus('已替换「' + t.item.str + '」为「' + value + '」。点击「导出 PDF」保存。', 'success');
+    }
+    state.committing = false;
+    closeTextEditor();
+  }
+
+  function showTextEditor(p) {
+    state.textPoint = { x: p.x, y: p.y };
+    textEditor.hidden = false;
+    textEditor.style.left = p.px + 'px';
+    textEditor.style.top = p.py + 'px';
+    textInput.value = '';
+    textInput.style.fontSize = Math.max(12, state.size * state.scale) + 'px';
+    textInput.style.color = state.color;
+    setTimeout(function () { textInput.focus(); }, 0);
+  }
+
+  function commitText() {
+    if (textEditor.hidden) return;
+    if (state.replaceTarget) { commitReplace(); return; }
+    if (state.committing) return;
+    state.committing = true;
+    var value = textInput.value.trim();
+    if (value && state.textPoint) {
+      var baseW = state.pages[state.current].pdfPage.getViewport({ scale: 1 }).width;
+      state.pages[state.current].annotations.push({
+        type: 'text', x: state.textPoint.x, y: state.textPoint.y,
+        text: value, color: state.color, size: state.size / baseW
+      });
+      refreshThumb(state.current);
+    }
+    state.committing = false;
+    closeTextEditor();
+  }
+
+  drawCanvas.addEventListener('pointerdown', function (e) {
+    if (!state.pages.length || state.tool === 'none') return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    var p = posOf(e);
+    if (state.tool === 'text') { showTextEditor(p); return; }
+    if (state.tool === 'replace') { showReplaceEditor(p); return; }
+    if (state.tool === 'eraser') { state.drawing = true; eraseAt(p); drawCanvas.setPointerCapture(e.pointerId); return; }
+    var baseW = state.pages[state.current].pdfPage.getViewport({ scale: 1 }).width;
+    if (state.tool === 'pen') {
+      state.draft = { type: 'pen', color: state.color, width: state.size / baseW, points: [[p.x, p.y]] };
+    } else {
+      state.draft = { type: state.tool, color: state.color, width: state.size / baseW, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+    }
+    state.drawing = true;
+    drawCanvas.setPointerCapture(e.pointerId);
+    redrawOverlay();
+  });
+
+  drawCanvas.addEventListener('pointermove', function (e) {
+    if (!state.drawing || !state.draft) return;
+    var p = posOf(e);
+    if (state.tool === 'eraser') { eraseAt(p); return; }
+    if (state.draft.type === 'pen') state.draft.points.push([p.x, p.y]);
+    else { state.draft.x2 = p.x; state.draft.y2 = p.y; }
+    redrawOverlay();
+  });
+
+  function endDraw(e) {
+    if (!state.drawing) return;
+    state.drawing = false;
+    try { drawCanvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (state.tool === 'eraser') { state.draft = null; return; }
+    var a = state.draft;
+    state.draft = null;
+    if (a) {
+      var sizable = a.type === 'pen' ? a.points.length > 1 :
+        (Math.abs(a.x2 - a.x1) * state.baseVp.width > 3 && Math.abs(a.y2 - a.y1) * state.baseVp.height > 3);
+      if (sizable) {
+        state.pages[state.current].annotations.push(a);
+        refreshThumb(state.current);
+      }
+    }
+    redrawOverlay();
+  }
+
+  drawCanvas.addEventListener('pointerup', endDraw);
+  drawCanvas.addEventListener('pointercancel', endDraw);
+  textInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); commitText(); }
+    if (e.key === 'Escape') closeTextEditor();
+  });
+  textInput.addEventListener('blur', commitText);
+
+  toolGroup.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-tool]');
+    if (!b) return;
+    commitText();
+    selectTool(b.dataset.tool);
+  });
+
+  document.querySelectorAll('.swatch').forEach(function (b) {
+    b.addEventListener('click', function () { setColor(b.dataset.color); });
+  });
+  colorPicker.addEventListener('input', function () { setColor(colorPicker.value); });
+  sizeRange.addEventListener('input', function () {
+    state.size = Number(sizeRange.value);
+    sizeVal.textContent = sizeRange.value;
+  });
+
+  undoBtn.addEventListener('click', function () {
+    if (!state.pages.length) return;
+    state.pages[state.current].annotations.pop();
+    redrawOverlay();
+    refreshThumb(state.current);
+  });
+
+  clearBtn.addEventListener('click', function () {
+    if (!state.pages.length) return;
+    state.pages[state.current].annotations = [];
+    redrawOverlay();
+    refreshThumb(state.current);
+  });
+
+  prevBtn.addEventListener('click', function () { goToPage(state.current - 1); });
+  nextBtn.addEventListener('click', function () { goToPage(state.current + 1); });
+  zoomOut.addEventListener('click', function () { zoom(-0.2); });
+  zoomIn.addEventListener('click', function () { zoom(0.2); });
+
+  delPageBtn.addEventListener('click', function () {
+    if (state.pages.length <= 1) { setStatus('至少保留一页。', 'error'); return; }
+    if (!textEditor.hidden) closeTextEditor();
+    state.pages.splice(state.current, 1);
+    if (state.current >= state.pages.length) state.current = state.pages.length - 1;
+    updateChrome();
+    renderCurrent();
+    renderThumbs();
+    setStatus('已删除该页。', 'info');
+  });
+
+  thumbs.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-del]');
+    if (!b) return;
+    e.stopPropagation();
+    var i = Number(b.dataset.del);
+    if (state.pages.length <= 1) { setStatus('至少保留一页。', 'error'); return; }
+    if (!textEditor.hidden) closeTextEditor();
+    state.pages.splice(i, 1);
+    if (state.current >= state.pages.length) state.current = state.pages.length - 1;
+    else if (i < state.current) state.current--;
+    updateChrome();
+    renderCurrent();
+    renderThumbs();
+    setStatus('已删除第 ' + (i + 1) + ' 页。', 'info');
+  });
+
+  fileInput.addEventListener('change', function () {
+    loadFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+
+  document.addEventListener('dragover', function (e) { e.preventDefault(); });
+  document.addEventListener('drop', function (e) { e.preventDefault(); workspace.classList.remove('over'); });
+  workspace.addEventListener('dragenter', function (e) { e.preventDefault(); workspace.classList.add('over'); });
+  workspace.addEventListener('dragleave', function (e) {
+    e.preventDefault();
+    if (!workspace.contains(e.relatedTarget)) workspace.classList.remove('over');
+  });
+  workspace.addEventListener('drop', function (e) {
+    e.preventDefault();
+    workspace.classList.remove('over');
+    loadFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+
+  // 空状态下双击页面即可打开 PDF；已打开文档时不做拦截，避免标注时误触覆盖当前文件。
+  workspace.addEventListener('dblclick', function (e) {
+    if (state.pages.length) return;
+    if (e.target.closest('button, input, label, a, textarea')) return;
+    e.preventDefault();
+    fileInput.click();
+  });
+
+  function timestamp() {
+    var d = new Date();
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  async function requestSaveHandle(defaultName) {
+    if (typeof window.showSaveFilePicker !== 'function') return { supported: false, handle: null };
+    try {
+      var handle = await window.showSaveFilePicker({
+        suggestedName: defaultName,
+        types: [{ description: 'PDF 文件', accept: { 'application/pdf': ['.pdf'] } }]
+      });
+      return { supported: true, handle: handle };
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { canceled: true, supported: true, handle: null };
+      return { supported: false, handle: null };
+    }
+  }
+
+  async function writeToHandle(handle, bytes) {
+    var writable = await handle.createWritable();
+    await writable.write(bytes);
+    await writable.close();
+  }
+
+  // ---------- 水印 ----------
+  var wmTimer = 0;
+
+  function hideWmPanel() {
+    wmPanel.hidden = true;
+  }
+
+  function showWmPanel() {
+    wmPanel.hidden = false;
+    var r = wmBtn.getBoundingClientRect();
+    var top = r.bottom + 6;
+    var right = Math.max(12, window.innerWidth - r.right);
+    // 靠近屏幕底部时翻到按钮上方
+    var need = wmPanel.offsetHeight;
+    if (top + need > window.innerHeight - 12) top = Math.max(12, r.top - need - 6);
+    wmPanel.style.top = top + 'px';
+    wmPanel.style.right = right + 'px';
+  }
+
+  // 改水印不需要重渲染 PDF，主画布直接重画即可；缩略图要重画整页（水印叠两次会变深），
+  // 所以延迟一点、只补已经出过图的那几张。
+  function refreshWatermark() {
+    syncWmButton();
+    if (!state.pages.length) return;
+    redrawOverlay();
+    clearTimeout(wmTimer);
+    wmTimer = setTimeout(function () {
+      Array.prototype.forEach.call(thumbs.children, function (el, idx) {
+        if (el.dataset.rendered === '1') refreshThumb(idx);
+      });
+    }, 260);
+  }
+
+  function syncWmBody() {
+    wmBody.dataset.off = state.watermark.on ? '0' : '1';
+    Array.prototype.forEach.call(wmBody.querySelectorAll('input, select'), function (el) {
+      el.disabled = !state.watermark.on;
+    });
+  }
+
+  // 水印开着时按钮高亮，一眼能看出当前文档会被打上水印
+  function syncWmButton() {
+    wmBtn.classList.toggle('on', watermarkOn());
+  }
+
+  wmBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (wmPanel.hidden) showWmPanel(); else hideWmPanel();
+  });
+
+  document.addEventListener('click', function (e) {
+    if (wmPanel.hidden) return;
+    if (wmPanel.contains(e.target) || wmBtn.contains(e.target)) return;
+    hideWmPanel();
+  });
+
+  // 窗口尺寸变化时重新吸附到按钮下方，而不是直接关掉面板
+  window.addEventListener('resize', function () {
+    if (!wmPanel.hidden) showWmPanel();
+  });
+
+  wmOn.addEventListener('change', function () {
+    state.watermark.on = wmOn.checked;
+    syncWmBody();
+    refreshWatermark();
+    if (wmOn.checked) {
+      var t = String(state.watermark.text).trim();
+      setStatus(t ? '已开启水印「' + t + '」：预览、打印与导出都会叠加。' : '已开启水印，请输入水印文字（留空则不加水印）。');
+      if (!t) wmText.focus();
+    } else {
+      setStatus('已关闭水印：打印与导出都不会叠加任何水印。');
+    }
+  });
+
+  wmText.addEventListener('input', function () {
+    state.watermark.text = wmText.value;
+    if (!state.watermark.on) return;
+    refreshWatermark();
+    var t = String(state.watermark.text).trim();
+    setStatus(t ? '水印文字：「' + t + '」，预览、打印与导出都会叠加。' : '水印文字为空，当前不会叠加任何水印。');
+  });
+
+  wmOpacity.addEventListener('input', function () {
+    state.watermark.opacity = Math.max(2, Math.min(60, Number(wmOpacity.value) || 12)) / 100;
+    wmOpacityVal.textContent = Math.round(state.watermark.opacity * 100) + '%';
+    if (state.watermark.on) refreshWatermark();
+  });
+
+  wmAngle.addEventListener('change', function () {
+    state.watermark.angle = Number(wmAngle.value) || 0;
+    if (state.watermark.on) refreshWatermark();
+  });
+
+  syncWmBody();
+
+  // ---------- 打印 ----------
+  // 思路：先把每一页（含标注）渲染成图片，再写进一个隐藏 iframe 交给浏览器打印。
+  // 这样打印结果与当前缩放、窗口大小无关，整份文档一次打完；不支持的浏览器会走
+  // 系统打印对话框，"另存为 PDF" 也是同一条路径。
+  var PRINT_SCALE = 2.08;   // 72dpi → 约 150dpi，清晰度与内存的折中
+  var PRINT_MAX_PX = 2200;  // 单边像素上限，超大页面自动降采样
+
+  function ptStr(n) {
+    return (Math.round(n * 100) / 100) + 'pt';
+  }
+
+  async function renderPrintPage(entry) {
+    var baseVp = entry.pdfPage.getViewport({ scale: 1 });
+    var scale = Math.min(PRINT_SCALE, PRINT_MAX_PX / Math.max(baseVp.width, baseVp.height));
+    var vp = entry.pdfPage.getViewport({ scale: scale });
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(vp.width));
+    c.height = Math.max(1, Math.round(vp.height));
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    await entry.pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawAll(ctx, entry.annotations, c.width, c.height);
+    drawWatermark(ctx, c.width, c.height);
+    // 打印用 JPEG 而不用 PNG：几百页全 PNG 的数据量会把打印视图拖垮，画质肉眼看不出差别。
+    var url = c.toDataURL('image/jpeg', 0.92);
+    c.width = c.height = 0;
+    return { url: url, wPt: baseVp.width, hPt: baseVp.height };
+  }
+
+  // 每张图按"纸"的尺寸摆放：正文字号、页边距都由图片本身决定，CSS 只负责分页。
+  function buildPrintHtml(title, images) {
+    var pw = images[0].wPt, ph = images[0].hPt;
+    var body = images.map(function (p) {
+      var k = Math.min(pw / p.wPt, (ph - 1) / p.hPt);   // 少 1pt，避免正好卡在页边界被拆成两页
+      return '<img src="' + p.url + '" style="width:' + ptStr(p.wPt * k) + ';height:' + ptStr(p.hPt * k) + '" alt="">';
+    }).join('');
+    return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+      '<title>' + escapeHtml(title) + '</title><style>' +
+      '@page { size: ' + ptStr(pw) + ' ' + ptStr(ph) + '; margin: 0; }' +
+      'html, body { margin: 0; padding: 0; background: #fff; }' +
+      'body { text-align: center; }' +
+      'img { display: block; margin: 0 auto; page-break-inside: avoid; break-inside: avoid;' +
+      ' -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+      '</style></head><body>' + body + '</body></html>';
+  }
+
+  // 等 iframe 里的图片全部解码完再调 print()，否则会打出空白页。
+  function waitPrintReady(frame, count) {
+    return new Promise(function (resolve) {
+      var deadline = Date.now() + 20000;
+      var timer = setInterval(function () {
+        var doc = frame.contentDocument;
+        var imgs = doc ? doc.images : [];
+        var ok = imgs.length >= count && Array.prototype.every.call(imgs, function (img) { return img.complete; });
+        if (ok || Date.now() > deadline) {
+          clearInterval(timer);
+          setTimeout(resolve, 80);
+        }
+      }, 80);
+    });
+  }
+
+  var printFrame = null;
+
+  function dropPrintFrame() {
+    if (printFrame && printFrame.parentNode) printFrame.parentNode.removeChild(printFrame);
+    printFrame = null;
+  }
+
+  async function printDocument() {
+    if (!state.pages.length || state.printing) return;
+    commitText();
+    state.printing = true;
+    updateChrome();
+    var total = state.pages.length;
+    try {
+      var images = [];
+      for (var i = 0; i < total; i++) {
+        setStatus('正在准备打印… ' + (i + 1) + ' / ' + total);
+        images.push(await renderPrintPage(state.pages[i]));
+      }
+      setStatus('正在打开打印预览…');
+      dropPrintFrame();                       // 连打两次时先丢掉上一次的视图，别把内存堆起来
+      var frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.setAttribute('tabindex', '-1');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(frame);
+      printFrame = frame;
+      var doc = frame.contentDocument;
+      if (!doc) throw new Error('浏览器未提供打印视图');
+      doc.open();
+      doc.write(buildPrintHtml(document.title + '（' + total + ' 页）', images));
+      doc.close();
+      await waitPrintReady(frame, total);
+      // 打印对话框关掉后回收 iframe；afterprint 不触发时用超时兜底。
+      // 只回收这一份，避免连打两次时把新的打印视图误删。
+      var retire = function () { if (printFrame === frame) dropPrintFrame(); };
+      try { frame.contentWindow.addEventListener('afterprint', retire); } catch (e) {}
+      setTimeout(retire, 2 * 60 * 1000);
+      state.printing = false;
+      updateChrome();
+      try { frame.contentWindow.focus(); } catch (e) {}
+      frame.contentWindow.print();
+      setStatus('已打开打印窗口：确认打印即可，或在打印机里选「另存为 PDF」导出。', 'success');
+    } catch (e) {
+      dropPrintFrame();
+      state.printing = false;
+      updateChrome();
+      setStatus('打印准备失败：' + (e && e.message || e), 'error');
+    }
+  }
+
+  printBtn.addEventListener('click', printDocument);
+
+  exportBtn.addEventListener('click', async function () {
+    if (!state.pages.length) return;
+    commitText();
+    exportBtn.disabled = true;
+    var save = await requestSaveHandle('edited-' + timestamp() + '.pdf');
+    if (save.canceled) {
+      setStatus('已取消保存。');
+      exportBtn.disabled = false;
+      return;
+    }
+    try {
+      var out = await PDFLib.PDFDocument.create();
+      // 没有标注的页面直接从原文件复制，保留矢量文字与清晰度。
+      // 开了水印就必须逐页合成，所以这条捷径整条关掉。
+      var marked = watermarkOn();
+      var source = null;
+      var copied = {};
+      try {
+        source = state.sourceBytes ? await PDFLib.PDFDocument.load(state.sourceBytes) : null;
+      } catch (e) { source = null; }
+      if (source) {
+        var plainIndices = state.pages
+          .filter(function (p) { return !p.annotations.length && !marked; })
+          .map(function (p) { return p.sourceIndex - 1; });
+        var pages = plainIndices.length ? await out.copyPages(source, plainIndices) : [];
+        state.pages.forEach(function (p) {
+          if (!p.annotations.length) copied[p.sourceIndex] = pages.shift();
+        });
+      }
+
+      for (var i = 0; i < state.pages.length; i++) {
+        var entry = state.pages[i];
+        if (copied[entry.sourceIndex]) {
+          out.addPage(copied[entry.sourceIndex]);
+          setStatus('正在生成 PDF… ' + (i + 1) + ' / ' + state.pages.length);
+          continue;
+        }
+        var baseVp = entry.pdfPage.getViewport({ scale: 1 });
+        var wPt = baseVp.width, hPt = baseVp.height;
+        var scale = Math.min(2, 2400 / Math.max(wPt, hPt));
+        var vp = entry.pdfPage.getViewport({ scale: scale });
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(vp.width));
+        c.height = Math.max(1, Math.round(vp.height));
+        var ctx = c.getContext('2d');
+        await entry.pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        drawAll(ctx, entry.annotations, c.width, c.height);
+        drawWatermark(ctx, c.width, c.height);
+        var img = await out.embedPng(c.toDataURL('image/png'));
+        var page = out.addPage([wPt, hPt]);
+        page.drawImage(img, { x: 0, y: 0, width: wPt, height: hPt });
+        c.width = c.height = 0;
+        setStatus('正在生成 PDF… ' + (i + 1) + ' / ' + state.pages.length);
+      }
+      var bytes = await out.save({ useObjectStreams: true });
+      if (save.handle) {
+        await writeToHandle(save.handle, bytes);
+        setStatus('已保存到所选位置，共 ' + state.pages.length + ' 页。', 'success');
+      } else {
+        var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'edited-' + timestamp() + '.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+        setStatus('当前浏览器不支持保存对话框，已下载到默认目录（' + state.pages.length + ' 页）。', 'info');
+      }
+    } catch (e) {
+      setStatus('导出失败：' + (e && e.message || e), 'error');
+    } finally {
+      exportBtn.disabled = false;
+    }
+  });
+
+  window.addEventListener('keydown', function (e) {
+    // Esc 先处理：焦点在输入框里也要能关掉水印面板
+    if (e.key === 'Escape' && !wmPanel.hidden) { hideWmPanel(); return; }
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoBtn.click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && state.pages.length) {
+      e.preventDefault();
+      printDocument();
+    }
+    if (e.key === 'ArrowLeft' && state.pages.length) goToPage(state.current - 1);
+    if (e.key === 'ArrowRight' && state.pages.length) goToPage(state.current + 1);
+  });
+
+  updateChrome();
+})();
+</script>
+</body>
+</html>

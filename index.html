@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>万能工具箱</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" href="/favicon.ico" sizes="any">
+<style>
+  :root {
+    --bg: #f5f6fa;
+    --card: #ffffff;
+    --line: #e5e7eb;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #4f46e5;
+    --accent-dark: #4338ca;
+    --accent-soft: #eef2ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 48px 20px 32px; }
+  header { text-align: center; margin-bottom: 32px; }
+  .badge {
+    display: inline-block; padding: 4px 12px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent-dark);
+    font-size: 12px; font-weight: 700; margin-bottom: 14px;
+  }
+  h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.5px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  /* 宽屏三列，窄屏按 2 列 → 1 列递减 */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  .tool {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 20px; box-shadow: 0 10px 30px rgba(17, 24, 39, 0.05);
+    display: flex; flex-direction: column; gap: 9px;
+    transition: transform .15s, box-shadow .15s, border-color .15s;
+  }
+  .tool:hover { transform: translateY(-3px); border-color: #c7d2fe; box-shadow: 0 14px 34px rgba(79, 70, 229, .12); }
+  .tool-icon {
+    width: 40px; height: 40px; border-radius: 10px; background: var(--accent-soft);
+    color: var(--accent); display: grid; place-items: center;
+  }
+  .tool-icon svg { width: 22px; height: 22px; }
+  .tool h2 { font-size: 17px; margin: 2px 0 0; }
+  .tool p { margin: 0; color: var(--muted); font-size: 13px; }
+  .tool ul { margin: 2px 0 10px; padding-left: 16px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+  .tool li + li { margin-top: 3px; }
+  .btn {
+    align-self: flex-start; margin-top: auto; text-decoration: none;
+    background: var(--accent); color: #fff; font-weight: 600; font-size: 13px;
+    padding: 8px 16px; border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, .25);
+  }
+  .btn:hover { background: var(--accent-dark); }
+  .note {
+    margin-top: 28px; text-align: center; color: #9ca3af; font-size: 12px;
+  }
+  @media (max-width: 899px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 599px) {
+    .wrap { padding: 36px 14px 28px; }
+    .grid { grid-template-columns: 1fr; gap: 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>万能工具箱</h1>
+    <p>PDF、图片与文字小工具，打开即可使用</p>
+  </header>
+
+  <div class="grid">
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <path d="M14 2v6h6"></path>
+          <path d="M8.5 12.5 10 18l2-4 2 4 1.5-5.5"></path>
+        </svg>
+      </div>
+      <h2>Word 转 PDF</h2>
+      <p>把 .docx 转成 PDF，尽量保留原版式。</p>
+      <ul>
+        <li>拖拽或点击选择 .docx 文件</li>
+        <li>保留中文、表格、图片与页眉页脚</li>
+        <li>自动分页，不会把一行字切成两半</li>
+        <li>浏览器内转换，文件不上传</li>
+      </ul>
+      <a class="btn" href="/word-to-pdf">开始转换 →</a>
+    </section>
+
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"></path>
+          <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"></path>
+          <path d="M12 7v10"></path><path d="m8 12 4-4 4 4"></path>
+        </svg>
+      </div>
+      <h2>PDF 合并</h2>
+      <p>把多个 PDF 按顺序拼接成一个文件。</p>
+      <ul>
+        <li>拖拽多选、自由调整顺序</li>
+        <li>展开文件可逐页勾选要合并的页面</li>
+        <li>浏览器内合并，文件不上传、不限大小</li>
+      </ul>
+      <a class="btn" href="/merge-pdf">开始合并 →</a>
+    </section>
+
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
+        </svg>
+      </div>
+      <h2>PDF 编辑</h2>
+      <p>添加文字、高亮、画笔和框选标注。</p>
+      <ul>
+        <li>逐字/词替换 PDF 原有文字</li>
+        <li>添加中文文字、高亮、自由画笔、矩形</li>
+        <li>橡皮擦、撤销、缩放、删除页面</li>
+        <li>浏览器内完成导出，文件不上传</li>
+      </ul>
+      <a class="btn" href="/edit-pdf">开始编辑 →</a>
+    </section>
+
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="11" height="11" rx="2"></rect>
+          <rect x="10" y="10" width="11" height="11" rx="2"></rect>
+        </svg>
+      </div>
+      <h2>图片合并</h2>
+      <p>多张图片拼成一张并导出 PNG。</p>
+      <ul>
+        <li>拖入或粘贴图片，自动竖排 / 横排拼接</li>
+        <li>拖动、缩放、加文字，调层级与画布尺寸</li>
+        <li>导出 PNG，可选透明或白色背景</li>
+        <li>浏览器内合成，文件不上传</li>
+      </ul>
+      <a class="btn" href="/merge-image">开始合并 →</a>
+    </section>
+
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+          <path d="M9 7.8 12 12l3-4.2"></path><path d="M12 12v4.6"></path><path d="M9.6 12.8h4.8"></path><path d="M9.6 15.2h4.8"></path>
+        </svg>
+      </div>
+      <h2>数字转大写</h2>
+      <p>数字转人民币大写或汉字数字。</p>
+      <ul>
+        <li>输入即转，支持负数与小数</li>
+        <li>金额大写、纯数字大写</li>
+        <li>一键复制结果，不上传数据</li>
+      </ul>
+      <a class="btn" href="/number-to-chinese">开始转换 →</a>
+    </section>
+
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <path d="M14 2v6h6"></path>
+          <path d="M8 13h8"></path><path d="M8 17h5"></path>
+        </svg>
+      </div>
+      <h2>发票识别报销单</h2>
+      <p>上传发票，自动识别并生成报销单。</p>
+      <ul>
+        <li>PDF 文本层优先，扫描件用本地 OCR</li>
+        <li>日期、金额、内容自动填并逐格可改</li>
+        <li>导出 PDF 或可继续编辑的 Word</li>
+        <li>全程浏览器本地处理，不上传</li>
+      </ul>
+      <a class="btn" href="/invoice-reimbursement">开始识别 →</a>
+    </section>
+  </div>
+
+  <div class="note">所有工具都在本机浏览器完成，文件不会上传；关闭页面后内容不会保留</div>
+</div>
+</body>
+</html>
